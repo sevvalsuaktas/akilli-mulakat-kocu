@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+langchain
+langchain-groq
+langchain-core
+pymupdf
+python-dotenv
+requests

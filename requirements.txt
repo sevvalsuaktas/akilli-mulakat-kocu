@@ -1,6 +1,0 @@
-streamlit
-langchain
-langchain-groq
-langchain-core
-pymupdf
-python-dotenv
