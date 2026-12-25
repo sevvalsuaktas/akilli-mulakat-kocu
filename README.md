@@ -80,7 +80,7 @@ mulakat-kocu/
 
 ### 1. Projeyi Klonlayın
 ```bash
-git clone <https://github.com/sevvalsuaktas/akilli-mulakat-kocu>
+git clone https://github.com/sevvalsuaktas/akilli-mulakat-kocu
 cd mulakat-kocu
 ```
 
