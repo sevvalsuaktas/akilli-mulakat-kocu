@@ -44,9 +44,43 @@ def github_kullanici_bul(cv_metni: str) -> str | None:
 
     return None
 
+DIL_ESLESME_HARITASI = {
+    "python": {"python", "fastapi", "django", "flask", "streamlit", "pandas", "pytorch", "tensorflow", "scikit-learn", "opencv", "ml", "ai", "yapay", "makine", "veri"},
+    "java": {"java", "spring", "springboot", "hibernate", "maven", "gradle", "backend", "mikroservis"},
+    "c#": {"c#", ".net", "dotnet", "asp.net", "entity", "unity", "backend", "oop"},
+    "javascript": {"javascript", "js", "react", "node", "node.js", "next.js", "vue", "express", "frontend", "web"},
+    "typescript": {"typescript", "ts", "react", "angular", "next.js", "node.js", "frontend"},
+    "jupyter notebook": {"python", "veri", "data", "ml", "ai", "makine", "yapay", "analiz", "model"},
+    "c++": {"c++", "cpp", "opencv", "ros", "gomulu", "gömülü", "embedded", "robotik"},
+    "kotlin": {"kotlin", "android", "mobil", "mobile"},
+    "swift": {"swift", "ios", "mobil", "mobile"},
+    "dart": {"dart", "flutter", "mobil", "mobile"},
+    "sql": {"sql", "postgresql", "mysql", "oracle", "veritabani", "veritabanı"},
+}
 
-def github_analiz_et(kullanici_adi: str) -> dict:
-    # github public api uzerinden guncel repolari ve dil dagilimini ceker
+
+def _ilan_kelimeleri(metin: str) -> set[str]:
+    # ilan metnindeki teknik terimleri (c#, .net, c++ dahil) koruyarak anahtar kelime kumesi cikarir
+    etkisiz = {
+        "ve", "ile", "icin", "için", "bir", "bu", "da", "de", "en", "gibi", "olarak",
+        "veya", "olan", "the", "and", "for", "with", "from", "that", "this", "are",
+        "proje", "project", "uygulama", "sistem", "system", "yazilim", "yazılım", "app",
+    }
+    alt = metin.lower()
+    kelimeler = set()
+    for parca in re.findall(r"[a-z0-9çğıöşü+#.]+", alt):
+        temiz = parca.strip(".-")
+        if len(temiz) >= 2 and temiz not in etkisiz:
+            kelimeler.add(temiz)
+
+    for ozel in ("c#", "c++", ".net", "asp.net", "node.js", "next.js", "spring boot", "machine learning", "deep learning"):
+        if ozel in alt:
+            kelimeler.add(ozel)
+    return kelimeler
+
+
+def github_analiz_et(kullanici_adi: str, ilan_metni: str = "") -> dict:
+    # github public api uzerinden repolari ceker ve is ilaniyla en alakali 6 projeyi siralar
     if not kullanici_adi or not kullanici_adi.strip():
         return {"durum": "yok", "mesaj": "GitHub kullanıcı adı bulunamadı.", "ozet_metin": "", "repolar": [], "diller": {}}
 
@@ -64,40 +98,81 @@ def github_analiz_et(kullanici_adi: str) -> dict:
 
         profil = profil_resp.json()
         repo_resp = requests.get(
-            f"https://api.github.com/users/{kullanici}/repos?sort=updated&per_page=10",
+            f"https://api.github.com/users/{kullanici}/repos?sort=updated&per_page=30",
             headers=headers,
             timeout=8,
         )
         ham_repolar = repo_resp.json() if repo_resp.status_code == 200 else []
 
-        repolar = []
-        diller = {}
-        ozet_satirlari = []
+        ilan_set = _ilan_kelimeleri(ilan_metni)
+        aday_repolar = []
 
         for r in ham_repolar:
             if r.get("fork"):
                 continue
+
             ad = r.get("name", "")
             dil = r.get("language") or "Belirtilmemiş"
             aciklama = (r.get("description") or "Açıklama eklenmemiş").strip()
             yildiz = r.get("stargazers_count", 0)
             link = r.get("html_url", "")
+            etiketler = [t.lower() for t in (r.get("topics") or [])]
+            guncelleme = r.get("pushed_at") or ""
 
-            if dil != "Belirtilmemiş":
-                diller[dil] = diller.get(dil, 0) + 1
+            # ilanla alaka puanini hesapla
+            puan = 0
+            if ilan_set:
+                dil_alt = dil.lower()
+                if dil_alt in ilan_set:
+                    puan += 5
+                elif dil_alt in DIL_ESLESME_HARITASI:
+                    eslesen_dil = DIL_ESLESME_HARITASI[dil_alt] & ilan_set
+                    puan += min(4, len(eslesen_dil) * 2)
 
-            repolar.append(
+                for t in etiketler:
+                    if t in ilan_set:
+                        puan += 3
+
+                ad_parcalari = set(re.findall(r"[a-z0-9çğıöşü]+", ad.lower()))
+                puan += len(ad_parcalari & ilan_set) * 2
+
+                aciklama_parcalari = set(re.findall(r"[a-z0-9çğıöşü+#.]+", aciklama.lower()))
+                puan += min(4, len(aciklama_parcalari & ilan_set))
+
+            aday_repolar.append(
                 {
                     "ad": ad,
                     "dil": dil,
                     "aciklama": aciklama,
                     "yildiz": yildiz,
                     "link": link,
+                    "uyum_puani": puan,
+                    "ilgili": puan > 0,
+                    "guncelleme": guncelleme,
                 }
             )
-            ozet_satirlari.append(f"- {ad} ({dil}): {aciklama}")
-            if len(repolar) >= 6:
-                break
+
+        # once ilan uyumu, sonra yildiz, sonra guncellik sirasina gore ilk 6 repoyu sec
+        aday_repolar.sort(key=lambda x: (x["uyum_puani"], x["yildiz"], x["guncelleme"]), reverse=True)
+        secilenler = aday_repolar[:6]
+
+        diller = {}
+        ozet_satirlari = []
+        repolar = []
+        for r in secilenler:
+            if r["dil"] != "Belirtilmemiş":
+                diller[r["dil"]] = diller.get(r["dil"], 0) + 1
+            repolar.append(
+                {
+                    "ad": r["ad"],
+                    "dil": r["dil"],
+                    "aciklama": r["aciklama"],
+                    "yildiz": r["yildiz"],
+                    "link": r["link"],
+                    "ilgili": r["ilgili"],
+                }
+            )
+            ozet_satirlari.append(f"- {r['ad']} ({r['dil']}): {r['aciklama']}")
 
         return {
             "durum": "ok",

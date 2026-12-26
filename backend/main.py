@@ -21,6 +21,33 @@ load_dotenv()
 
 MODEL_ADI = "qwen/qwen3.8-27b"
 
+ZORLUK_PROFILLERI = {
+    "junior": {
+        "etiket": "Stajyer / Junior",
+        "talimat": (
+            "Aday STAJYER / JUNIOR seviyesindedir. "
+            "Temel programlama, OOP, veri yapıları, CRUD mantığı ve adayın projelerinde neyi neden seçtiği üzerine odaklan. "
+            "Aşırı derin sistem tasarımı, düşük seviyeli bellek/threading veya kıdemli mimari tuzakları SORMA. "
+            "Soru dilin anlaşılır, destekleyici ve temel yetkinliği ölçen düzeyde olsun."
+        ),
+    },
+    "mid": {
+        "etiket": "Mid-Level",
+        "talimat": (
+            "Aday MID-LEVEL seviyesindedir. "
+            "Pratik uygulama deneyimi, hata ayıklama (debugging), temiz kod, temel mimari kararlar ve API/veritabanı kullanımı üzerine dengeli sorular sor. "
+            "Ne çok yüzeysel ne de aşırı niş/akademik sorular üret."
+        ),
+    },
+    "senior": {
+        "etiket": "Senior",
+        "talimat": (
+            "Aday SENIOR seviyesindedir. "
+            "Sistem tasarımı, ölçeklenebilirlik, performans optimizasyonu, eşzamanlılık (concurrency), güvenlik ve mimari trade-off'lar üzerine derin ve zorlayıcı teknik sorular sor."
+        ),
+    },
+}
+
 app = FastAPI(title="Akıllı Mülakat ve CV Koçu API", version="2.0.0")
 
 # react uygulamasinin api'ye erisebilmesi icin cors ayari
@@ -80,6 +107,7 @@ async def start_interview(
     cv_file: UploadFile = File(...),
     job_description: str = Form(...),
     github_username: Optional[str] = Form(None),
+    difficulty: str = Form("junior"),
 ):
     if not cv_file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Lütfen sadece PDF formatında CV yükleyin.")
@@ -92,11 +120,12 @@ async def start_interview(
 
     tespit_edilen_gh = (github_username or "").strip() or github_kullanici_bul(cv_metni)
     github_veri = (
-        github_analiz_et(tespit_edilen_gh)
+        github_analiz_et(tespit_edilen_gh, ilan_metni)
         if tespit_edilen_gh
         else {"durum": "yok", "mesaj": "CV içinde GitHub profili tespit edilmedi.", "ozet_metin": "", "repolar": [], "diller": {}}
     )
 
+    seviye = ZORLUK_PROFILLERI.get(difficulty, ZORLUK_PROFILLERI["mid"])
     ats_prompt = f"""
 Aşağıdaki CV, GitHub özeti ve iş ilanını analiz et.
 SADECE geçerli bir JSON objesi döndür, başka hiçbir açıklama veya markdown ekleme.
@@ -109,6 +138,9 @@ SADECE geçerli bir JSON objesi döndür, başka hiçbir açıklama veya markdow
 
 --- İŞ İLANI ---
 {ilan_metni[:1500]}
+
+--- HEDEF ZORLUK SEVİYESİ ({seviye['etiket']}) ---
+{seviye['talimat']}
 
 İstenen JSON şeması:
 {{
@@ -134,8 +166,11 @@ SADECE geçerli bir JSON objesi döndür, başka hiçbir açıklama veya markdow
     }
 
     sistem_talimati = f"""
-Sen kıdemli bir teknik mülakatçı ve kariyer koçusun.
-Aşağıda adayın CV'si, GitHub projeleri ve başvurduğu iş ilanı yer alıyor.
+Sen bir teknik mülakatçı ve kariyer koçusun.
+Aşağıda adayın CV'si, GitHub projeleri, başvurduğu iş ilanı ve hedef zorluk seviyesi yer alıyor.
+
+--- ZORLUK SEVİYESİ: {seviye['etiket']} ---
+{seviye['talimat']}
 
 --- ADAYIN CV'Sİ ---
 {cv_metni[:3500]}
@@ -147,10 +182,12 @@ Aşağıda adayın CV'si, GitHub projeleri ve başvurduğu iş ilanı yer alıyo
 {ilan_metni[:1500]}
 
 KURALLAR:
-1. Her seferinde SADECE TEK BİR teknik soru sor ve yanıtlarını kısa, net tut (en fazla 4-5 cümle).
-2. Mümkünse adayın GitHub repolarından veya CV projelerinden somut referanslar ver.
-3. Adayın cevabı yüzeysel kalırsa aynı konuda derinleşen takip sorusu sor; tatmin ediciyse eksik/test edilmemiş yeni bir konuya geç.
+1. Kesinlikle yukarıdaki ZORLUK SEVİYESİ sınırları içinde kal.
+2. Her seferinde SADECE TEK BİR teknik soru sor ve yanıtlarını kısa, net tut (en fazla 4-5 cümle).
+3. Mümkünse adayın GitHub repolarından veya CV projelerinden somut referanslar ver.
+4. Adayın cevabı yüzeysel kalırsa aynı seviyede açıklayıcı bir takip sorusu sor; tatmin ediciyse yeni bir konuya geç.
 """
+    
     ilk_soru = ats_veri.get("ilk_soru", "Merhaba, mülakata hazırsanız ilk projenizden bahseder misiniz?")
     session_id = str(uuid.uuid4())
 
@@ -165,6 +202,7 @@ KURALLAR:
         "rapor": None,
         "pdf_bytes": None,
         "aktif": True,
+        "zorluk": seviye["etiket"],
     }
 
     return {
@@ -202,7 +240,7 @@ async def finish_interview(req: FinishRequest):
         raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
 
     rapor_istegi = """
-Mülakatı bitir. Tüm konuşma geçmişine ve adayın cevap kalitesine göre SADECE geçerli bir JSON döndür (ekstra metin yazma).
+Mülakatı bitir. Adayı '{oturum.get("zorluk", "Mid-Level")}' seviyesi beklentilerine göre adil biçimde değerlendir ve SADECE geçerli bir JSON döndür (ekstra metin yazma).
 JSON şeması:
 {
   "genel_skor": 82,

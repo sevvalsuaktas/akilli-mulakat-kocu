@@ -226,9 +226,16 @@ export default function AtsGithubDashboard({ ats, github, onGoToInterview }) {
                       </p>
                     </div>
                     <div className="flex items-center justify-between text-xs text-stone-500 pt-2.5 border-t border-stone-200/60">
-                      <span className="font-mono text-[11px] text-stone-600">
-                        {repo.dil}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] text-stone-600">
+                          {repo.dil}
+                        </span>
+                        {repo.ilgili && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200/70">
+                            İlanla İlgili
+                          </span>
+                        )}
+                      </div>
                       <span className="inline-flex items-center gap-1 font-mono text-[11px]">
                         <Star className="w-3 h-3 text-amber-500" />
                         {repo.yildiz}

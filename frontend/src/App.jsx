@@ -19,11 +19,17 @@ import ReportView from "./components/ReportView";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
+const DIFFICULTY_OPTIONS = [
+  { id: "junior", label: "Stajyer / Junior", desc: "Temel kavramlar ve proje odaklı" },
+  { id: "mid", label: "Mid-Level", desc: "Pratik deneyim ve mimari" },
+  { id: "senior", label: "Senior", desc: "Ölçeklenebilirlik ve derin teknik" },
+];
+
 export default function App() {
   const [cvFile, setCvFile] = useState(null);
   const [jobDescription, setJobDescription] = useState("");
   const [githubUsername, setGithubUsername] = useState("");
-
+  const [difficulty, setDifficulty] = useState("junior");
   const [sessionId, setSessionId] = useState(null);
   const [atsData, setAtsData] = useState(null);
   const [githubData, setGithubData] = useState(null);
@@ -54,6 +60,7 @@ export default function App() {
       if (githubUsername.trim()) {
         formData.append("github_username", githubUsername.trim());
       }
+      formData.append("difficulty", difficulty);
 
       const res = await fetch(`${API_BASE}/api/start`, {
         method: "POST",
@@ -267,6 +274,39 @@ export default function App() {
                   placeholder="Başvurmak istediğiniz pozisyonun görev tanımı ve aranan niteliklerini buraya yapıştırın..."
                   className="w-full bg-[#FAFAF8] focus:bg-white border border-stone-200 focus:border-stone-500 focus:outline-none rounded-xl px-4 py-3 text-sm text-stone-900 placeholder-stone-400 resize-y transition-colors"
                 />
+              </div>
+
+              {/* zorluk seviyesi secici */}
+              <div>
+                <label className="block text-sm font-medium text-stone-800 mb-2">
+                  Mülakat Zorluk Seviyesi
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {DIFFICULTY_OPTIONS.map((opt) => {
+                    const selected = difficulty === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDifficulty(opt.id)}
+                        className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                          selected
+                            ? "bg-stone-900 text-white border-stone-900"
+                            : "bg-[#FAFAF8] text-stone-800 border-stone-200 hover:border-stone-400"
+                        }`}
+                      >
+                        <div className="text-sm font-semibold">{opt.label}</div>
+                        <div
+                          className={`text-xs mt-0.5 ${
+                            selected ? "text-stone-300" : "text-stone-500"
+                          }`}
+                        >
+                          {opt.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <button
