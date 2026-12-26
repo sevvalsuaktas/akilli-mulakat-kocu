@@ -53,7 +53,10 @@ app = FastAPI(title="Akıllı Mülakat ve CV Koçu API", version="2.0.0")
 # react uygulamasinin api'ye erisebilmesi icin cors ayari
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://akilli-mulakat-kocu.vercel.app",
+        "http://localhost:5173",
+    ],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
