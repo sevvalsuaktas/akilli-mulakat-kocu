@@ -242,24 +242,26 @@ async def finish_interview(req: FinishRequest):
     if not oturum:
         raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
 
-    rapor_istegi = """
-Mülakatı bitir. Adayı '{oturum.get("zorluk", "Mid-Level")}' seviyesi beklentilerine göre adil biçimde değerlendir ve SADECE geçerli bir JSON döndür (ekstra metin yazma).
-JSON şeması:
-{
-  "genel_skor": 82,
-  "radar": {
-    "teknik_derinlik": 80,
-    "problem_cozme": 78,
-    "mimari_bilgi": 85,
-    "iletisim": 88,
-    "pozisyon_uyumu": 79
-  },
-  "ozet": "Adayın genel performansını özetleyen 3 cümlelik değerlendirme.",
-  "guclu_yonler": ["Madde 1", "Madde 2", "Madde 3"],
-  "gelistirme_alanlari": ["Madde 1", "Madde 2"],
-  "cv_onerileri": ["İlana özel somut CV iyileştirme önerisi 1", "Öneri 2"]
-}
-"""
+    zorluk_etiketi = oturum.get("zorluk", "Mid-Level")
+    rapor_istegi = (
+        f"Mülakatı bitir. Adayı '{zorluk_etiketi}' seviyesi beklentilerine göre adil biçimde değerlendir ve SADECE geçerli bir JSON döndür (ekstra metin yazma)."
+        """JSON şeması:
+    {
+    "genel_skor": 82,
+    "radar": {
+        "teknik_derinlik": 80,
+        "problem_cozme": 78,
+        "mimari_bilgi": 85,
+        "iletisim": 88,
+        "pozisyon_uyumu": 79
+    },
+    "ozet": "Adayın genel performansını özetleyen 3 cümlelik değerlendirme.",
+    "guclu_yonler": ["Madde 1", "Madde 2", "Madde 3"],
+    "gelistirme_alanlari": ["Madde 1", "Madde 2"],
+    "cv_onerileri": ["İlana özel somut CV iyileştirme önerisi 1", "Öneri 2"]
+    }"""
+    ) 
+
     oturum["bellek"].append(HumanMessage(content=rapor_istegi))
     try:
         rapor_llm = ChatGroq(model=MODEL_ADI, temperature=0.3, max_tokens=850)

@@ -4,6 +4,7 @@ import html
 from datetime import datetime
 import requests
 import pymupdf
+import os
 
 
 def cv_oku_bytes(pdf_bytes: bytes) -> str:
@@ -85,7 +86,14 @@ def github_analiz_et(kullanici_adi: str, ilan_metni: str = "") -> dict:
         return {"durum": "yok", "mesaj": "GitHub kullanıcı adı bulunamadı.", "ozet_metin": "", "repolar": [], "diller": {}}
 
     kullanici = kullanici_adi.strip().lstrip("@").split("/")[-1]
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "mulakat-kocu-ajani"}
+    headers = {
+    "Accept": "application/vnd.github+json",
+    "User-Agent": "MulakatAI-App",
+    }
+
+    token = os.getenv("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
 
     try:
         profil_resp = requests.get(
